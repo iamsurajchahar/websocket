@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Socket.IO Notes</title>
+<style>
+  :root {
+    --ink: #1a1a2e;
+    --muted: #555;
+    --accent: #5b21b6;
+    --accent2: #7c3aed;
+    --code-bg: #1e1e2e;
+    --code-fg: #e4e4e7;
+    --line: #e2e2ea;
+    --box: #f5f3ff;
+    --box-border: #ddd6fe;
+    --warn-bg: #fff7ed;
+    --warn-border: #fed7aa;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: var(--ink);
+    line-height: 1.6;
+    font-size: 13px;
+    margin: 0;
+    padding: 0 14px;
+  }
+  h1 { font-size: 30px; color: var(--accent); margin: 0 0 4px; }
+  h2 {
+    font-size: 21px; color: var(--accent);
+    border-bottom: 3px solid var(--accent2);
+    padding-bottom: 5px; margin: 30px 0 12px;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 16px; color: var(--accent2); margin: 18px 0 6px; page-break-after: avoid; }
+  p { margin: 7px 0; }
+  code {
+    font-family: "Consolas", "Courier New", monospace;
+    background: #ede9fe; color: #5b21b6;
+    padding: 1px 5px; border-radius: 4px; font-size: 12px;
+  }
+  pre {
+    background: var(--code-bg); color: var(--code-fg);
+    padding: 12px 14px; border-radius: 8px;
+    overflow-x: auto; font-size: 11.5px; line-height: 1.5;
+    page-break-inside: avoid;
+    border-left: 4px solid var(--accent2);
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  .cm { color: #7f849c; }     /* comment */
+  .kw { color: #c792ea; }     /* keyword */
+  .st { color: #c3e88d; }     /* string */
+  .fn { color: #82aaff; }     /* function */
+  .nm { color: #f78c6c; }     /* number/special */
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 12px; page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+  th { background: var(--box); color: var(--accent); }
+  .box {
+    background: var(--box); border: 1px solid var(--box-border);
+    border-radius: 8px; padding: 10px 14px; margin: 12px 0;
+    page-break-inside: avoid;
+  }
+  .warn {
+    background: var(--warn-bg); border: 1px solid var(--warn-border);
+    border-radius: 8px; padding: 10px 14px; margin: 12px 0;
+    page-break-inside: avoid;
+  }
+  .warn strong, .box strong { color: var(--accent); }
+  .ascii {
+    background: #0f172a; color: #cbd5e1; font-family: "Consolas", monospace;
+    font-size: 10.5px; line-height: 1.35; padding: 12px; border-radius: 8px;
+    white-space: pre; overflow-x: auto; page-break-inside: avoid;
+  }
+  .subtitle { color: var(--muted); font-size: 14px; margin-top: 0; }
+  .tag {
+    display: inline-block; background: var(--accent2); color: #fff;
+    font-size: 10px; padding: 2px 8px; border-radius: 10px; margin-right: 6px;
+    vertical-align: middle;
+  }
+  .cover { text-align: center; padding-top: 120px; page-break-after: always; }
+  .cover h1 { font-size: 46px; border: none; }
+  .cover p { font-size: 16px; color: var(--muted); }
+  .toc { page-break-after: always; }
+  .toc ol { font-size: 14px; line-height: 2; }
+  hr { border: none; border-top: 1px dashed var(--line); margin: 18px 0; }
+  ul, ol { margin: 7px 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  .pb { page-break-before: always; }
+  .small { font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<div class="cover">
+  <h1>Socket.IO &amp; WebSockets</h1>
+  <p class="subtitle">Zero se Master tak — Revision Notes</p>
+  <p style="margin-top:40px;">Real-time Chat Application<br/>React + Vite + Express + Socket.IO</p>
+  <p class="small" style="margin-top:80px;">Prepared for Rohit &middot; 25 June 2026</p>
+</div>
+
+<!-- ============ TOC ============ -->
+<div class="toc">
+  <h2>Index</h2>
+  <ol>
+    <li>HTTP vs WebSocket — problem kya hai</li>
+    <li>Socket.IO kya hai aur kyun</li>
+    <li>Connection kaise banta hai (Handshake)</li>
+    <li>Core concepts: io vs socket, on vs emit</li>
+    <li>Server ka pura code (line by line)</li>
+    <li>Client ka pura code (line by line)</li>
+    <li>Pura flow — do users ke saath</li>
+    <li>"On the wire" — andar kya jaata hai</li>
+    <li>Common bugs &amp; gotchas</li>
+    <li>Cheat sheet + practice tasks</li>
+  </ol>
+</div>
+
+<!-- ============ 1 ============ -->
+<h2>1. HTTP vs WebSocket — problem kya hai</h2>
+
+<h3>Normal website (HTTP)</h3>
+<p>Browser maangta hai, server deta hai, connection <strong>band</strong> ho jaata hai. Server apni marzi se kuch nahi bhej sakta.</p>
+<div class="ascii">Browser:  "Mujhe page do"   ──request──►   Server
+Browser:  ◄──response──  "Ye lo page"        Server
+                  (connection BAND ho gaya)</div>
+<p><strong>Dukaan wali misaal:</strong> HTTP me tum dukaandaar se har cheez khud maangte ho. Wo khud phone karke "naya stock aaya" nahi bata sakta.</p>
+
+<h3>Chat ki problem</h3>
+<p>Dusra banda message bhejta hai — tumhare browser ko kaise pata chale? HTTP me baar-baar puchna padega ("koi message aaya?") — isko <strong>polling</strong> kehte hain — slow aur bhaari.</p>
+
+<h3>WebSocket = hamesha khuli phone line</h3>
+<div class="ascii">Browser  ◄──────── hamesha khuli line ────────►  Server
+         tum bhej sakte ho   |   server bhi bhej sakta hai
+                      (kabhi bhi, dono taraf)</div>
+<p>Ab server <strong>khud</strong> bata sakta hai "naya message aaya!" bina puche. Yahi <strong>real-time</strong> hai — chat, notifications, live games sab ke peeche.</p>
+
+<!-- ============ 2 ============ -->
+<h2>2. Socket.IO kya hai aur kyun</h2>
+<p>Raw WebSocket ek <strong>kaccha tool</strong> hai — connection toot jaaye to khud jodo, events ko naam nahi de sakte, purane browser ka jhanjhat. <strong>Socket.IO</strong> ek library hai jo ye sab suvidha de deti hai:</p>
+<ul>
+  <li>Connection apne aap dobara jud jaata hai</li>
+  <li>Events ko <strong>naam</strong> de sakte ho (<code>"message"</code>, <code>"receive"</code>)</li>
+  <li>Server ko <code>io</code> (sab) aur <code>socket</code> (ek) jaise concepts milte hain</li>
+</ul>
+<table>
+  <tr><th>Kahan</th><th>Package</th></tr>
+  <tr><td>Server (Node.js)</td><td><code>socket.io</code></td></tr>
+  <tr><td>Client (Browser)</td><td><code>socket.io-client</code></td></tr>
+</table>
+<p class="small">Dono ek hi "bhasha" bolte hain.</p>
+
+<!-- ============ 3 ============ -->
+<h2>3. Connection kaise banta hai (Handshake)</h2>
+<div class="ascii">1. Client:  "Hello server, mujhe WebSocket chahiye"
+            (ye ek normal HTTP request se SHURU hota hai)
+                          │
+                          ▼
+2. Server:  "Theek hai, HTTP ko WebSocket me UPGRADE karte hain"
+            (isko "handshake" / "upgrade" kehte hain)
+                          │
+                          ▼
+3. Ab line KHULI rehti hai — dono jab chahe message bhej sakte hain</div>
+<div class="box"><strong>Isiliye</strong> server me Express ko ek <em>raw HTTP server</em> me wrap karte hain (<code>createServer</code>) — kyunki WebSocket HTTP se shuru hota hai, phir upgrade ho jaata hai. Har client ko ek <strong>unique ID</strong> milti hai (jaise <code>xK3p9aB...</code>) jisse server pehchaanta hai kaun kaun hai.</div>
+
+<!-- ============ 4 ============ -->
+<h2>4. Core concepts: io vs socket, on vs emit</h2>
+<div class="box">
+  <p style="margin:2px 0;"><span class="tag">emit</span> message <strong>bhejna</strong> (send) &nbsp;📤</p>
+  <p style="margin:2px 0;"><span class="tag">on</span> message <strong>sunna</strong> (receive) &nbsp;📥</p>
+  <p style="margin:2px 0;"><span class="tag">io</span> poora server / <strong>saare</strong> clients (sirf server pe)</p>
+  <p style="margin:2px 0;"><span class="tag">socket</span> <strong>ek</strong> single connected client</p>
+</div>
+<p><strong>Misaal:</strong> <code>io</code> = puri class (saare students), <code>socket</code> = ek student.</p>
+
+<table>
+  <tr><th>Tum likhte ho</th><th>Kya hota hai</th><th>Kahan</th></tr>
+  <tr><td><code>io.on("connection", cb)</code></td><td>Naya user juda → ek socket milta hai</td><td>Server</td></tr>
+  <tr><td><code>io.emit("ev", x)</code></td><td><strong>SABKO</strong> bhejo (sender samet)</td><td>Server</td></tr>
+  <tr><td><code>socket.emit("ev", x)</code></td><td><strong>Sirf usi ek</strong> user ko</td><td>Server / Client</td></tr>
+  <tr><td><code>socket.broadcast.emit("ev", x)</code></td><td>Sender ko <strong>chhod</strong> ke baaki sabko</td><td>Server</td></tr>
+  <tr><td><code>socket.on("ev", cb)</code></td><td>Us ek user se sunna</td><td>Server / Client</td></tr>
+</table>
+<div class="box">
+  <strong>Yaad rakhne ka rule:</strong><br/>
+  📢 <code>io.emit</code> = announcement (sabko) &nbsp;&middot;&nbsp;
+  💬 <code>socket.emit</code> = private (sirf usi ko) &nbsp;&middot;&nbsp;
+  📢 <code>socket.broadcast.emit</code> = sabko, <strong>par mujhe nahi</strong>
+</div>
+<div class="warn"><strong>Frontend pe sirf <code>socket</code></strong> hota hai — koi <code>io</code> group nahi. Browser sirf khud ko represent karta hai. Client ka <code>io("...")</code> sirf <em>connect karne ka function</em> hai (server waale group <code>io</code> se alag cheez, bas naam same).</div>
+
+<!-- ============ 5 ============ -->
+<h2 class="pb">5. Server ka pura code (server/app.js)</h2>
+<pre><code><span class="cm">// SERVER (Node.js + Express + Socket.IO)</span>
+<span class="cm">// Ye "io" wala side hai — yahan SAARE clients ka group hota hai.</span>
+
+<span class="kw">import</span> express <span class="kw">from</span> <span class="st">'express'</span>;
+<span class="kw">import</span> { Server } <span class="kw">from</span> <span class="st">'socket.io'</span>;
+<span class="kw">import</span> { createServer } <span class="kw">from</span> <span class="st">'node:http'</span>;
+<span class="kw">import</span> cors <span class="kw">from</span> <span class="st">'cors'</span>;
+
+<span class="kw">const</span> app = <span class="fn">express</span>();
+<span class="kw">const</span> PORT = <span class="nm">3000</span>;
+
+<span class="cm">// Express ko raw HTTP server me wrap — Socket.IO ko yahi chahiye</span>
+<span class="kw">const</span> server = <span class="fn">createServer</span>(app);
+
+<span class="cm">// "io" = poora server / saare clients</span>
+<span class="kw">const</span> io = <span class="kw">new</span> <span class="fn">Server</span>(server, {
+  cors: {
+    origin: <span class="st">'http://localhost:5173'</span>,  <span class="cm">// Vite client</span>
+    methods: [<span class="st">'GET'</span>, <span class="st">'POST'</span>],
+    credentials: <span class="kw">true</span>,
+  },
+});
+
+app.<span class="fn">use</span>(<span class="fn">cors</span>());
+
+<span class="cm">// io.on("connection") — jab naya client jude, ye chalta hai</span>
+<span class="cm">// io = saare users | socket = sirf abhi-jo-juda wahi ek</span>
+io.<span class="fn">on</span>(<span class="st">'connection'</span>, (socket) => {
+  console.<span class="fn">log</span>(<span class="st">'User connected:'</span>, socket.id);
+
+  <span class="cm">// socket.emit → sirf ISI ek user ko (private welcome)</span>
+  socket.<span class="fn">emit</span>(<span class="st">'welcome'</span>, <span class="st">`Welcome! Your id is ${socket.id}`</span>);
+
+  <span class="cm">// Step 1: user apna naam ("join") bhejta hai</span>
+  socket.<span class="fn">on</span>(<span class="st">'join'</span>, (username) => {
+    socket.data.username = username;  <span class="cm">// per-connection storage</span>
+    <span class="cm">// broadcast → sender ko chhod ke baaki sabko</span>
+    socket.broadcast.<span class="fn">emit</span>(<span class="st">'notice'</span>, <span class="st">`${username} chat me aaya`</span>);
+  });
+
+  <span class="cm">// Step 2: user message bhejta hai</span>
+  socket.<span class="fn">on</span>(<span class="st">'message'</span>, (text) => {
+    <span class="kw">const</span> payload = {
+      id: socket.id,                            <span class="cm">// kisne bheja</span>
+      user: socket.data.username || <span class="st">'Anonymous'</span>,
+      text,
+      time: <span class="kw">new</span> <span class="fn">Date</span>().<span class="fn">toLocaleTimeString</span>(),
+    };
+    <span class="cm">// io.emit → SABKO (sender samet) taaki sabki screen pe dikhe</span>
+    io.<span class="fn">emit</span>(<span class="st">'receive'</span>, payload);
+  });
+
+  <span class="cm">// Step 3: user chala jaata hai (built-in event)</span>
+  socket.<span class="fn">on</span>(<span class="st">'disconnect'</span>, () => {
+    console.<span class="fn">log</span>(<span class="st">'User disconnected:'</span>, socket.id);
+    <span class="kw">if</span> (socket.data.username) {
+      socket.broadcast.<span class="fn">emit</span>(<span class="st">'notice'</span>, <span class="st">`${socket.data.username} chala gaya`</span>);
+    }
+  });
+});
+
+app.<span class="fn">get</span>(<span class="st">'/health'</span>, (req, res) => {
+  res.<span class="fn">send</span>(<span class="st">'Server is running fine'</span>);
+});
+
+server.<span class="fn">listen</span>(PORT, () => {
+  console.<span class="fn">log</span>(<span class="st">`Server running at PORT ${PORT}`</span>);
+});</code></pre>
+
+<h3>Samajh — tukda tukda</h3>
+<table>
+  <tr><th>Line</th><th>Matlab</th></tr>
+  <tr><td><code>createServer(app)</code></td><td>Express ko raw HTTP server me daala — WebSocket handshake HTTP par hota hai.</td></tr>
+  <tr><td><code>new Server(server, ...)</code></td><td>Yahan <strong>io paida</strong> hota hai — saare clients ka boss.</td></tr>
+  <tr><td><code>cors: { origin }</code></td><td>Browser security. Client (5173) aur server (3000) alag address hain; ye batata hai "is client pe bharosa karo".</td></tr>
+  <tr><td><code>io.on("connection")</code></td><td>Poore server ka dil. Har naye client pe chalta hai, ek <code>socket</code> deta hai.</td></tr>
+  <tr><td><code>socket.data.username</code></td><td>Har connection ka apna chhota box — naam yaad rakhne ke liye.</td></tr>
+  <tr><td><code>"disconnect"</code></td><td>Socket.IO khud bhejta hai jab tab band/refresh ho.</td></tr>
+</table>
+<div class="warn"><strong>Important:</strong> saare <code>socket.on(...)</code> <code>io.on("connection")</code> ke <strong>andar</strong> hain — matlab har naye client ke apne listeners lagte hain.</div>
+
+<!-- ============ 6 ============ -->
+<h2 class="pb">6. Client ka pura code (client/src/App.jsx)</h2>
+<pre><code><span class="cm">// CLIENT (React + Vite + Socket.IO client)</span>
+<span class="cm">// Ye "socket" wala side hai — browser sirf KHUD ko represent karta hai.</span>
+
+<span class="kw">import</span> React, { useEffect, useMemo, useRef, useState } <span class="kw">from</span> <span class="st">"react"</span>;
+<span class="kw">import</span> { io } <span class="kw">from</span> <span class="st">"socket.io-client"</span>;
+
+<span class="kw">const</span> App = () => {
+  <span class="cm">// useMemo: connection sirf EK BAAR bane, har render pe naya nahi</span>
+  <span class="kw">const</span> socket = <span class="fn">useMemo</span>(() => <span class="fn">io</span>(<span class="st">"http://localhost:3000"</span>), []);
+
+  <span class="kw">const</span> [username, setUsername] = <span class="fn">useState</span>(<span class="st">""</span>);
+  <span class="kw">const</span> [joined, setJoined]     = <span class="fn">useState</span>(<span class="kw">false</span>);
+  <span class="kw">const</span> [message, setMessage]   = <span class="fn">useState</span>(<span class="st">""</span>);
+  <span class="kw">const</span> [messages, setMessages] = <span class="fn">useState</span>([]);  <span class="cm">// saare messages</span>
+  <span class="kw">const</span> [myId, setMyId]         = <span class="fn">useState</span>(<span class="st">""</span>);  <span class="cm">// apni socket id</span>
+
+  <span class="cm">// Saare listeners ek hi useEffect me</span>
+  <span class="fn">useEffect</span>(() => {
+    socket.<span class="fn">on</span>(<span class="st">"connect"</span>, () => <span class="fn">setMyId</span>(socket.id));
+
+    socket.<span class="fn">on</span>(<span class="st">"welcome"</span>, (text) => console.<span class="fn">log</span>(text));
+
+    <span class="cm">// Server ne io.emit("receive", payload) kiya → yahan aata hai</span>
+    socket.<span class="fn">on</span>(<span class="st">"receive"</span>, (data) => {
+      <span class="fn">setMessages</span>((prev) => [...prev, { type: <span class="st">"chat"</span>, ...data }]);
+    });
+
+    socket.<span class="fn">on</span>(<span class="st">"notice"</span>, (text) => {
+      <span class="fn">setMessages</span>((prev) => [...prev, { type: <span class="st">"notice"</span>, text }]);
+    });
+
+    <span class="cm">// CLEANUP: listeners hatao, warna duplicate aayenge</span>
+    <span class="kw">return</span> () => {
+      socket.<span class="fn">off</span>(<span class="st">"connect"</span>);
+      socket.<span class="fn">off</span>(<span class="st">"welcome"</span>);
+      socket.<span class="fn">off</span>(<span class="st">"receive"</span>);
+      socket.<span class="fn">off</span>(<span class="st">"notice"</span>);
+    };
+  }, [socket]);
+
+  <span class="kw">const</span> handleJoin = (e) => {
+    e.<span class="fn">preventDefault</span>();
+    socket.<span class="fn">emit</span>(<span class="st">"join"</span>, username);  <span class="cm">// server ko naam BHEJO</span>
+    <span class="fn">setJoined</span>(<span class="kw">true</span>);
+  };
+
+  <span class="kw">const</span> handleSend = (e) => {
+    e.<span class="fn">preventDefault</span>();
+    socket.<span class="fn">emit</span>(<span class="st">"message"</span>, message); <span class="cm">// server ko message BHEJO</span>
+    <span class="fn">setMessage</span>(<span class="st">""</span>);
+  };
+
+  <span class="cm">// ... JSX: agar !joined → naam wali screen, warna chat screen</span>
+  <span class="cm">// chat me messages.map(...) se har message render hota hai</span>
+  <span class="cm">// m.id === myId  →  RIGHT side (mera), warna LEFT (dusro ka)</span>
+};
+
+<span class="kw">export default</span> App;</code></pre>
+
+<h3>React ka 30-second primer</h3>
+<table>
+  <tr><th>Cheez</th><th>Matlab</th></tr>
+  <tr><td><code>useState</code></td><td>Data ka dabba. Badle to React screen dobara banata hai (re-render).</td></tr>
+  <tr><td><code>useEffect</code></td><td>Render ke baad "side ka kaam" — connection setup, listeners lagana.</td></tr>
+  <tr><td><code>useMemo</code></td><td>"Ye cheez baar-baar mat banao, ek baar bana ke yaad rakho."</td></tr>
+</table>
+<div class="warn"><strong>Kyun useMemo zaroori:</strong> React har keystroke pe component dobara chalata hai. Agar socket seedha banate to <strong>har keystroke pe naya connection</strong> banta. <code>useMemo(..., [])</code> sirf ek baar banata hai.</div>
+
+<h3>Naam-match ka rule (sabse zaroori)</h3>
+<div class="ascii">SERVER:  io.emit("receive", ...)    ←→   CLIENT:  socket.on("receive", ...)
+SERVER:  socket.on("message", ...)  ←→   CLIENT:  socket.emit("message", ...)</div>
+<div class="warn"><strong>Dono taraf event ka naam bilkul SAME hona chahiye.</strong> Ek taraf <code>"receive"</code>, dusri <code>"recieve"</code> (galat spelling) ho to message kho jayega — <strong>error bhi nahi aayega.</strong> #1 debugging trap.</div>
+
+<!-- ============ 7 ============ -->
+<h2 class="pb">7. Pura flow — do users (Rohit + Aman)</h2>
+<p>Rohit "Hi" bhejta hai:</p>
+<div class="ascii">┌─ ROHIT (browser) ──────────────────────────────────────────────┐
+│  type "Hi" → Send → handleSend                                  │
+│  socket.emit("message", "Hi")   📤                              │
+└───────────────────────────┬────────────────────────────────────┘
+                            │ khuli WebSocket line se
+                            ▼
+┌─ SERVER (3000) ─────────────────────────────────────────────────┐
+│  socket.on("message", "Hi")   📥  (Rohit ka socket)            │
+│  payload = {id: rohit, user:"Rohit", text:"Hi", time:...}       │
+│  io.emit("receive", payload)  📤  ← SABKO (Rohit + Aman)        │
+└───────────────┬─────────────────────────────┬──────────────────┘
+                ▼                              ▼
+┌─ ROHIT ──────────────────┐   ┌─ AMAN ──────────────────────────┐
+│ socket.on("receive") 📥  │   │ socket.on("receive") 📥         │
+│ id === myId → RIGHT      │   │ id !== myId → LEFT, "Rohit"     │
+│ list me add → re-render  │   │ list me add → re-render         │
+└──────────────────────────┘   └─────────────────────────────────┘</div>
+<p>Har message isi route se ghoomta hai. Bas yahi pura chakkar hai.</p>
+
+<!-- ============ 8 ============ -->
+<h2>8. "On the wire" — andar kya jaata hai</h2>
+<p>Jab <code>socket.emit("message", "Hi")</code> chalta hai, asal me khuli line pe ye text jaata hai:</p>
+<div class="ascii">42["message","Hi"]</div>
+<table>
+  <tr><th>Tukda</th><th>Matlab</th></tr>
+  <tr><td><code>4</code></td><td>"ye ek message hai" (Engine.IO code)</td></tr>
+  <tr><td><code>2</code></td><td>"ye ek event hai" (Socket.IO code)</td></tr>
+  <tr><td><code>["message","Hi"]</code></td><td>[event ka naam, data]</td></tr>
+</table>
+<p>Server is line ko padhta hai, event ka naam <code>"message"</code> dekhta hai, aur tumhare <code>socket.on("message", ...)</code> function ko us data ke saath chala deta hai. <strong>Yahi "magic" hai</strong> — naam dekh ke sahi function bula dena.</p>
+
+<!-- ============ 9 ============ -->
+<h2>9. Common bugs &amp; gotchas</h2>
+<table>
+  <tr><th>Bug</th><th>Kyun</th><th>Fix</th></tr>
+  <tr><td>Message kahin nahi pahunchta</td><td>Event ka naam dono taraf alag (spelling)</td><td>Naam exactly match karao</td></tr>
+  <tr><td>Ek message do baar dikhta</td><td>useEffect cleanup nahi (StrictMode 2x mount)</td><td><code>return () =&gt; socket.off(...)</code></td></tr>
+  <tr><td>Har keystroke pe naya connection</td><td>socket bina useMemo banaya</td><td><code>useMemo(() =&gt; io(...), [])</code></td></tr>
+  <tr><td>Connection block / CORS error</td><td>Server me origin set nahi</td><td>Server me <code>cors.origin</code> sahi karo</td></tr>
+  <tr><td>"socket is not defined"</td><td>useMemo import nahi kiya</td><td>React se import karo</td></tr>
+</table>
+
+<!-- ============ 10 ============ -->
+<h2>10. Cheat sheet + practice</h2>
+<table>
+  <tr><th>Kya karna hai</th><th>Kahan</th><th>Code</th></tr>
+  <tr><td>Naye user ka connection sunna</td><td>Server</td><td><code>io.on("connection", ...)</code></td></tr>
+  <tr><td>Ek user se sunna</td><td>Server</td><td><code>socket.on("ev", ...)</code></td></tr>
+  <tr><td>Sabko bhejna</td><td>Server</td><td><code>io.emit("ev", ...)</code></td></tr>
+  <tr><td>Sirf ek ko bhejna</td><td>Server</td><td><code>socket.emit("ev", ...)</code></td></tr>
+  <tr><td>Sender ko chhod sabko</td><td>Server</td><td><code>socket.broadcast.emit("ev", ...)</code></td></tr>
+  <tr><td>Server ko bhejna</td><td>Client</td><td><code>socket.emit("ev", ...)</code></td></tr>
+  <tr><td>Server se sunna</td><td>Client</td><td><code>socket.on("ev", ...)</code></td></tr>
+</table>
+
+<h3>Run karne ka tareeka</h3>
+<pre><code><span class="cm"># Terminal 1 — server</span>
+cd server
+npm run dev
+
+<span class="cm"># Terminal 2 — client</span>
+cd client
+npm run dev   <span class="cm"># http://localhost:5173</span></code></pre>
+<p>Do browser tabs kholo, alag naam daalo — ek me bhejo, dusre me turant dikhega.</p>
+
+<h3>Practice tasks (mastery)</h3>
+<ol>
+  <li><code>io.emit("receive")</code> ko <code>socket.emit("receive")</code> me badlo → message sirf apne tab me dikhega. (io vs socket ka farak khud dikhega)</li>
+  <li>Naya event: <code>socket.broadcast.emit("typing", username)</code> → "X is typing..." dikhao.</li>
+  <li>Client me event ka naam galat likho (<code>"recieve"</code>) → dekho message kahin nahi aata, error bhi nahi. Phir theek karo.</li>
+  <li>Online users list banao: server ek array rakhe, har join/disconnect pe <code>io.emit("users", list)</code>.</li>
+</ol>
+
+<div class="box" style="margin-top:24px; text-align:center;">
+  <strong>Ek line me saar:</strong><br/>
+  <code>io</code> = saare clients &middot; <code>socket</code> = ek client &middot; <code>emit</code> = bhejo &middot; <code>on</code> = suno.<br/>
+  <code>io.emit</code> = sabko &middot; <code>socket.emit</code> = ek ko &middot; <code>broadcast</code> = mujhe chhod sabko.<br/>
+  Event ka naam dono taraf same. Connection ek baar banta hai aur khula rehta hai — yahi real-time hai.
+</div>
+
+<p class="small" style="text-align:center; margin-top:30px;">— End of Notes —</p>
+
+</body>
+</html>
